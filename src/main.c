@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 
 uint8_t font[] = {
 0xF0, 0x90, 0x90, 0x90, 0xF0, // 0
@@ -73,18 +74,36 @@ void input_detection(uint16_t* keymap) {
 }
 
 /**
-* @brief Draws a pixel to the display
-* @param renderer The renderer to use
+* @brief Draws a pixel to the screen
+* @param renderer The renderer to draw to
 * @param x The x coordinate of the pixel
 * @param y The y coordinate of the pixel
-* @param is_white Whether the pixel is white or black
 * @return void
 */
-void draw_pixel(SDL_Renderer* renderer, const uint16_t x, const uint16_t y, const uint8_t is_white) {
+void draw_pixel(SDL_Renderer* renderer, const uint16_t x, const uint16_t y) {
     SDL_FRect rect = {x * 10,y * 10,10,10};
-    uint8_t color = 255 * is_white;
-    SDL_SetRenderDrawColor(renderer, color, color, color, 255);
+    SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
     SDL_RenderFillRect(renderer, &rect);
+}
+
+void clear_pixel_grid(SDL_Renderer* renderer, uint8_t* pixel_grid) {
+    for (int i = 0; i < 64*32; i++) {
+        pixel_grid[i] = 0;
+    }
+}
+
+/**
+* @brief Renders all pixels in pixel grid
+* @param renderer The renderer to draw to
+* @param pixel_grid The pixel grid to use
+* @return void
+*/
+void display_screen(SDL_Renderer* renderer, const uint8_t* pixel_grid) {
+    for (int i = 0; i < 64*32; i++) {
+        if (pixel_grid[i] == 1) {
+            draw_pixel(renderer, i % 64, i / 64);
+        }
+    }
 }
 
 /**
@@ -144,11 +163,12 @@ int main(void) {
     uint8_t memory[4096] = {0};
     uint8_t timer = 0;
     uint8_t sound_timer = 0;
-    uint8_t v_reg[16] = {0};
+    uint8_t V[16] = {0};
     uint8_t* pc = &memory[0x200];
-    uint16_t i_reg = 0x0;
+    uint16_t I = 0x0;
     uint16_t stack[16] = {0};
     uint16_t* stack_ptr = &stack[0];
+    uint16_t instruction = 0x0;
 
     memcpy(memory, font, sizeof(font));
     load_rom(pc, "IBM.ch8");
@@ -160,6 +180,8 @@ int main(void) {
 
     uint16_t keymap;
     bool key_held = false;
+
+    uint8_t pixel_grid[64*32] = {0};
 
     SDL_Event event;
     while (true) {
@@ -189,9 +211,66 @@ int main(void) {
                 sound_timer -= 1;
             }
 
+            uint16_t opcode = (pc[0] << 8) | pc[1];
+            switch (opcode & 0xF000) {
+                case 0x0000:
+                    switch (opcode & 0x00FF) {
+                        case 0xE0:
+                            clear_pixel_grid(renderer, pixel_grid);
+                            break;
+                    }
+                    pc += 2;
+                    break;
+                
+                case 0x1000:
+                    pc = memory + (opcode & 0x0FFF);
+                    break;
+                
+                case 0x6000:
+                    V[(opcode & 0x0F00) >> 8] = (opcode & 0x00FF);
+                    pc += 2;
+                    break;
+                
+                case 0x7000:
+                    V[(opcode & 0x0F00) >> 8] += (opcode & 0x00FF);
+                    pc += 2;
+                    break;
+                
+                case 0xA000:
+                    I = (opcode & 0x0FFF);
+                    pc += 2;
+                    break;
+                
+                case 0xD000:
+                    uint8_t x = V[(opcode & 0x0F00) >> 8];
+                    uint8_t y = V[(opcode & 0x00F0) >> 4];
+                    uint8_t n = opcode & 0x000F;
+
+                    V[0xF] = 0;
+
+                    for (int row = 0; row < n; row++) {
+                        uint8_t sprite = memory[I + row];
+
+                        for (int col = 0; col < 8 && x + col < 64; col++) {
+                            if (sprite & (0x80 >> col)) {
+                                int i = (y + row) * 64 + (x + col);
+
+                                if (pixel_grid[i]) {
+                                    V[0xF] = 1;
+                                }
+                                pixel_grid[i] ^= 1;
+                            }
+                        }
+                    }
+
+                    pc += 2;
+                    break;
+            }
+
             SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
             SDL_RenderClear(renderer);
 
+            display_screen(renderer, pixel_grid);
             SDL_RenderPresent(renderer);
         }
     }
