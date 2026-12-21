@@ -4,6 +4,7 @@
 #include "SDL3/SDL_timer.h"
 
 #include <SDL3/SDL_keyboard.h>
+#include <SDL3/SDL_oldnames.h>
 #include <stdio.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -44,6 +45,11 @@ uint8_t font[] = {
 #define KEY_C (0x1 << 0xE)
 #define KEY_V (0x1 << 0xF)
 
+/**
+* @brief Detects keyboard input and stores it as bits in a keymap
+* @param keymap The keymap to store to
+* @return void
+*/
 void input_detection(uint16_t* keymap) {
     const bool* key_states = SDL_GetKeyboardState(NULL);
     *keymap = 0;
@@ -64,6 +70,54 @@ void input_detection(uint16_t* keymap) {
     if (key_states[SDL_SCANCODE_X]) { *keymap |= KEY_X; }
     if (key_states[SDL_SCANCODE_C]) { *keymap |= KEY_C; }
     if (key_states[SDL_SCANCODE_V]) { *keymap |= KEY_V; }
+}
+
+/**
+* @brief Draws a pixel to the display
+* @param renderer The renderer to use
+* @param x The x coordinate of the pixel
+* @param y The y coordinate of the pixel
+* @param is_white Whether the pixel is white or black
+* @return void
+*/
+void draw_pixel(SDL_Renderer* renderer, const uint16_t x, const uint16_t y, const uint8_t is_white) {
+    SDL_FRect rect = {x * 10,y * 10,10,10};
+    uint8_t color = 255 * is_white;
+    SDL_SetRenderDrawColor(renderer, color, color, color, 255);
+    SDL_RenderFillRect(renderer, &rect);
+}
+
+/**
+* @brief Loads a rom file into the CHIP-8's memory
+* @param pc The location to load the rom into
+* @param rom_name The name of the rom
+* @return 0 on success, 1 on failure
+*/
+int load_rom(uint8_t* pc, const char* rom_name) {
+    if (pc == NULL) {
+        perror("pc is NULL");
+        return 1;
+    }
+
+    FILE* file = fopen("IBM.ch8", "rb");
+    if (file == NULL) {
+        perror("ROM could not be found or loaded");
+        return 1;
+    }
+
+    fseek(file, 0, SEEK_END);
+    size_t file_size = ftell(file);
+
+    if (file_size > 4096 - 0x200) {
+        perror("ROM file is larger than available memory");
+        return 1;
+    }
+
+    rewind(file);
+    fread(pc, sizeof(uint8_t), file_size, file);
+    fclose(file);
+
+    return 0;
 }
 
 int main(void) {
@@ -87,16 +141,17 @@ int main(void) {
     }
 
     //Chip8 Specifications
-    uint16_t* pc = NULL;
-    uint16_t* i_reg = NULL;
-    uint16_t stack[16] = {0};
-    uint16_t* stack_ptr = &stack[0];
     uint8_t memory[4096] = {0};
     uint8_t timer = 0;
     uint8_t sound_timer = 0;
     uint8_t v_reg[16] = {0};
+    uint8_t* pc = &memory[0x200];
+    uint16_t i_reg = 0x0;
+    uint16_t stack[16] = {0};
+    uint16_t* stack_ptr = &stack[0];
 
     memcpy(memory, font, sizeof(font));
+    load_rom(pc, "IBM.ch8");
 
     uint64_t prev_time = SDL_GetPerformanceCounter();
     double freq = SDL_GetPerformanceFrequency();
@@ -133,9 +188,6 @@ int main(void) {
             if (sound_timer > 0) {
                 sound_timer -= 1;
             }
-
-            if (keymap & KEY_1) { printf("1 Pressed!\n"); }
-            if (keymap & KEY_2) { printf("2 Pressed!\n"); }
 
             SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
             SDL_RenderClear(renderer);
