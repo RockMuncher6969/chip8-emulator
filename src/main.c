@@ -3,15 +3,88 @@
 #include "SDL3/SDL_events.h"
 #include "SDL3/SDL_timer.h"
 
+#include <SDL3/SDL_keyboard.h>
 #include <stdio.h>
 #include <stdbool.h>
 #include <stdint.h>
 
+uint8_t font[] = {
+0xF0, 0x90, 0x90, 0x90, 0xF0, // 0
+0x20, 0x60, 0x20, 0x20, 0x70, // 1
+0xF0, 0x10, 0xF0, 0x80, 0xF0, // 2
+0xF0, 0x10, 0xF0, 0x10, 0xF0, // 3
+0x90, 0x90, 0xF0, 0x10, 0x10, // 4
+0xF0, 0x80, 0xF0, 0x10, 0xF0, // 5
+0xF0, 0x80, 0xF0, 0x90, 0xF0, // 6
+0xF0, 0x10, 0x20, 0x40, 0x40, // 7
+0xF0, 0x90, 0xF0, 0x90, 0xF0, // 8
+0xF0, 0x90, 0xF0, 0x10, 0xF0, // 9
+0xF0, 0x90, 0xF0, 0x90, 0x90, // A
+0xE0, 0x90, 0xE0, 0x90, 0xE0, // B
+0xF0, 0x80, 0x80, 0x80, 0xF0, // C
+0xE0, 0x90, 0x90, 0x90, 0xE0, // D
+0xF0, 0x80, 0xF0, 0x80, 0xF0, // E
+0xF0, 0x80, 0xF0, 0x80, 0x80  // F
+};
+
+#define KEY_1 0x1
+#define KEY_2 (0x1 << 0x1)
+#define KEY_3 (0x1 << 0x2)
+#define KEY_4 (0x1 << 0x3)
+#define KEY_Q (0x1 << 0x4)
+#define KEY_W (0x1 << 0x5)
+#define KEY_E (0x1 << 0x6)
+#define KEY_R (0x1 << 0x7)
+#define KEY_A (0x1 << 0x8)
+#define KEY_S (0x1 << 0x9)
+#define KEY_D (0x1 << 0xA)
+#define KEY_F (0x1 << 0xB)
+#define KEY_Z (0x1 << 0xC)
+#define KEY_X (0x1 << 0xD)
+#define KEY_C (0x1 << 0xE)
+#define KEY_V (0x1 << 0xF)
+
+void input_detection(uint16_t* keymap) {
+    const bool* key_states = SDL_GetKeyboardState(NULL);
+    *keymap = 0;
+
+    if (key_states[SDL_SCANCODE_1]) { *keymap |= KEY_1; }
+    if (key_states[SDL_SCANCODE_2]) { *keymap |= KEY_2; }
+    if (key_states[SDL_SCANCODE_3]) { *keymap |= KEY_3; }
+    if (key_states[SDL_SCANCODE_4]) { *keymap |= KEY_4; }
+    if (key_states[SDL_SCANCODE_Q]) { *keymap |= KEY_Q; }
+    if (key_states[SDL_SCANCODE_W]) { *keymap |= KEY_W; }
+    if (key_states[SDL_SCANCODE_E]) { *keymap |= KEY_E; }
+    if (key_states[SDL_SCANCODE_R]) { *keymap |= KEY_R; }
+    if (key_states[SDL_SCANCODE_A]) { *keymap |= KEY_A; }
+    if (key_states[SDL_SCANCODE_S]) { *keymap |= KEY_S; }
+    if (key_states[SDL_SCANCODE_D]) { *keymap |= KEY_D; }
+    if (key_states[SDL_SCANCODE_F]) { *keymap |= KEY_F; }
+    if (key_states[SDL_SCANCODE_Z]) { *keymap |= KEY_Z; }
+    if (key_states[SDL_SCANCODE_X]) { *keymap |= KEY_X; }
+    if (key_states[SDL_SCANCODE_C]) { *keymap |= KEY_C; }
+    if (key_states[SDL_SCANCODE_V]) { *keymap |= KEY_V; }
+}
+
 int main(void) {
-    SDL_Init(SDL_INIT_VIDEO);
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+        perror("SDL failed to initialize video");
+        return 1;
+    }
 
     SDL_Window* window = SDL_CreateWindow("Chip-8 Emulator", 640, 320, 0);
+    if (window == NULL) {
+        perror("SDL Window failed to create");
+        SDL_Quit();
+        return 1;
+    }
+
     SDL_Renderer* renderer = SDL_CreateRenderer(window, NULL);
+    if (renderer == NULL) {
+        perror("SDL renderer failed to create");
+        SDL_Quit();
+        return 1;
+    }
 
     //Chip8 Specifications
     uint16_t* pc = NULL;
@@ -23,10 +96,15 @@ int main(void) {
     uint8_t sound_timer = 0;
     uint8_t v_reg[16] = {0};
 
+    memcpy(memory, font, sizeof(font));
+
     uint64_t prev_time = SDL_GetPerformanceCounter();
     double freq = SDL_GetPerformanceFrequency();
 
     double timer_tick = 0.0f;
+
+    uint16_t keymap;
+    bool key_held = false;
 
     SDL_Event event;
     while (true) {
@@ -38,10 +116,13 @@ int main(void) {
             switch (event.type) {
                 case SDL_EVENT_QUIT:
                     goto finish;
+                    break;
             }
         }
 
-        //Chip8 Timer countdown
+        input_detection(&keymap);
+
+        //Run 60 times per second
         timer_tick += delta_time;
         if (timer_tick >= 1.0f/60.0f) {
             timer_tick = 0.0f;
@@ -52,12 +133,15 @@ int main(void) {
             if (sound_timer > 0) {
                 sound_timer -= 1;
             }
+
+            if (keymap & KEY_1) { printf("1 Pressed!\n"); }
+            if (keymap & KEY_2) { printf("2 Pressed!\n"); }
+
+            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+            SDL_RenderClear(renderer);
+
+            SDL_RenderPresent(renderer);
         }
-
-        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
-        SDL_RenderClear(renderer);
-
-        SDL_RenderPresent(renderer);
     }
 
     finish:
