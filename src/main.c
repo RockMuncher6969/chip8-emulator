@@ -86,6 +86,12 @@ void draw_pixel(SDL_Renderer* renderer, const uint16_t x, const uint16_t y) {
     SDL_RenderFillRect(renderer, &rect);
 }
 
+/**
+* @brief Clears an entire pixel grid
+* @param renderer The renderer to draw to
+* @param pixel_grid The pixel grid to clear
+* @return void
+*/
 void clear_pixel_grid(SDL_Renderer* renderer, uint8_t* pixel_grid) {
     for (int i = 0; i < 64*32; i++) {
         pixel_grid[i] = 0;
@@ -113,12 +119,7 @@ void display_screen(SDL_Renderer* renderer, const uint8_t* pixel_grid) {
 * @return 0 on success, 1 on failure
 */
 int load_rom(uint8_t* pc, const char* rom_name) {
-    if (pc == NULL) {
-        perror("pc is NULL");
-        return 1;
-    }
-
-    FILE* file = fopen("IBM.ch8", "rb");
+    FILE* file = fopen(rom_name, "rb");
     if (file == NULL) {
         perror("ROM could not be found or loaded");
         return 1;
@@ -139,7 +140,12 @@ int load_rom(uint8_t* pc, const char* rom_name) {
     return 0;
 }
 
-int main(void) {
+int main(int argc, char* argv[]) {
+    if (argc < 2) {
+        printf("Please specify a ROM to load!\n");
+        return 0;
+    }
+
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         perror("SDL failed to initialize video");
         return 1;
@@ -168,10 +174,11 @@ int main(void) {
     uint16_t I = 0x0;
     uint16_t stack[16] = {0};
     uint16_t* stack_ptr = &stack[0];
-    uint16_t instruction = 0x0;
 
     memcpy(memory, font, sizeof(font));
-    load_rom(pc, "IBM.ch8");
+    if (load_rom(pc, argv[argc-1]) == 1) {
+        return 1;
+    }
 
     uint64_t prev_time = SDL_GetPerformanceCounter();
     double freq = SDL_GetPerformanceFrequency();
@@ -179,7 +186,6 @@ int main(void) {
     double timer_tick = 0.0f;
 
     uint16_t keymap;
-    bool key_held = false;
 
     uint8_t pixel_grid[64*32] = {0};
 
@@ -242,20 +248,19 @@ int main(void) {
                     break;
                 
                 case 0xD000:
+                    V[0xF] = 0;
                     uint8_t x = V[(opcode & 0x0F00) >> 8];
                     uint8_t y = V[(opcode & 0x00F0) >> 4];
                     uint8_t n = opcode & 0x000F;
 
-                    V[0xF] = 0;
-
                     for (int row = 0; row < n; row++) {
                         uint8_t sprite = memory[I + row];
 
-                        for (int col = 0; col < 8 && x + col < 64; col++) {
+                        for (int col = 0; col < 8; col++) {
                             if (sprite & (0x80 >> col)) {
-                                int i = (y + row) * 64 + (x + col);
+                                int i = ((y + row) % 32) * 64 + ((x + col) % 64);
 
-                                if (pixel_grid[i]) {
+                                if (pixel_grid[i] == 1) {
                                     V[0xF] = 1;
                                 }
                                 pixel_grid[i] ^= 1;
