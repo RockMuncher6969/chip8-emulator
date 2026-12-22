@@ -225,6 +225,8 @@ int main(int argc, char* argv[]) {
             jump_opcode = false;
 
             uint16_t opcode = (pc[0] << 8) | pc[1];
+            uint16_t x = (opcode & 0x0F00) >> 8;
+            uint16_t y = (opcode & 0x00F0) >> 4;
             switch (opcode & 0xF000) {
                 case 0x0000:
                     switch (opcode & 0x00FF) {
@@ -249,33 +251,84 @@ int main(int argc, char* argv[]) {
                     break;
                 
                 case 0x3000:
-                    if (V[(opcode & 0x0F00) >> 8] == (opcode & 0x00FF)) {
+                    if (V[x] == (opcode & 0x00FF)) {
                         pc += 2;
                     }
                     break;
                 
                 case 0x4000:
-                    if (V[(opcode & 0x0F00) >> 8] != (opcode & 0x00FF)) {
+                    if (V[x] != (opcode & 0x00FF)) {
                         pc += 2;
                     }
                     break;
                 
                 case 0x5000:
-                    if (V[(opcode & 0x0F00) >> 8] == V[(opcode & 0x00F0) >> 4]) {
+                    if (V[x] == V[y]) {
                         pc += 2;
                     } 
                     break;
 
                 case 0x6000:
-                    V[(opcode & 0x0F00) >> 8] = (opcode & 0x00FF);
+                    V[x] = (opcode & 0x00FF);
                     break;
                 
                 case 0x7000:
-                    V[(opcode & 0x0F00) >> 8] += (opcode & 0x00FF);
+                    V[x] += (opcode & 0x00FF);
+                    break;
+
+                case 0x8000:
+                    switch (opcode & 0x000F) {
+                        case 0x0:
+                            V[x] = V[y];
+                            break;
+                        
+                        case 0x1:
+                            V[x] |= V[y];
+                            break;
+
+                        case 0x2:
+                            V[x] &= V[y];
+                            break;
+
+                        case 0x3:
+                            V[x] ^= V[y];
+                            break;
+
+                        case 0x4:
+                            uint16_t sum = V[x] + V[y];
+                            V[x] = sum;
+                            V[0xF] = sum > 255;
+                            break;
+                        
+                        case 0x5:
+                            uint16_t sub = V[x] - V[y];
+                            V[x] = sub;
+                            V[0xF] = x >= y;
+                            break;
+                        
+                        case 0x6:
+                            uint8_t bit = V[x] & 0x1;
+                            V[x] >>= 1;
+                            V[0xF] = bit;
+                            break;
+
+                        case 0x7:
+                            sub = V[y] - V[x];
+                            V[x] = sub;
+                            V[0xF] = y >= x;
+                            break;
+                        
+                        case 0xE:
+                            bit = V[x] >> 7;
+                            V[x] <<= 1;
+                            V[0xF] = bit;
+                            break;
+
+                    }
                     break;
 
                 case 0x9000:
-                    if (V[(opcode & 0x0F00) >> 8] != V[(opcode & 0x00F0) >> 4]) {
+                    if (V[x] != V[y]) {
                         pc += 2;
                     } 
                     break;
@@ -286,8 +339,6 @@ int main(int argc, char* argv[]) {
                 
                 case 0xD000:
                     V[0xF] = 0;
-                    uint8_t x = V[(opcode & 0x0F00) >> 8];
-                    uint8_t y = V[(opcode & 0x00F0) >> 4];
                     uint8_t n = opcode & 0x000F;
 
                     for (int row = 0; row < n; row++) {
@@ -295,7 +346,7 @@ int main(int argc, char* argv[]) {
 
                         for (int col = 0; col < 8; col++) {
                             if (sprite & (0x80 >> col)) {
-                                int i = ((y + row) % 32) * 64 + ((x + col) % 64);
+                                int i = ((V[y] + row) % 32) * 64 + ((V[x] + col) % 64);
 
                                 if (pixel_grid[i] == 1) {
                                     V[0xF] = 1;
