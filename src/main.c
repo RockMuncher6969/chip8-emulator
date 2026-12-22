@@ -1,10 +1,13 @@
+/*
+* Author: RockMuncher
+*/
+
 #include "SDL3/SDL_render.h"
 #include "SDL3/SDL_init.h"
 #include "SDL3/SDL_events.h"
 #include "SDL3/SDL_timer.h"
+#include "SDL3/SDL_keyboard.h"
 
-#include <SDL3/SDL_keyboard.h>
-#include <SDL3/SDL_oldnames.h>
 #include <stdio.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -173,7 +176,7 @@ int main(int argc, char* argv[]) {
     uint8_t* pc = &memory[0x200];
     uint16_t I = 0x0;
     uint16_t stack[16] = {0};
-    uint16_t* stack_ptr = &stack[0];
+    uint8_t stack_ptr = 0;
 
     memcpy(memory, font, sizeof(font));
     if (load_rom(pc, argv[argc-1]) == 1) {
@@ -188,6 +191,8 @@ int main(int argc, char* argv[]) {
     uint16_t keymap;
 
     uint8_t pixel_grid[64*32] = {0};
+
+    bool jump_opcode = false;
 
     SDL_Event event;
     while (true) {
@@ -217,6 +222,8 @@ int main(int argc, char* argv[]) {
                 sound_timer -= 1;
             }
 
+            jump_opcode = false;
+
             uint16_t opcode = (pc[0] << 8) | pc[1];
             switch (opcode & 0xF000) {
                 case 0x0000:
@@ -224,27 +231,57 @@ int main(int argc, char* argv[]) {
                         case 0xE0:
                             clear_pixel_grid(renderer, pixel_grid);
                             break;
+                        case 0xEE:
+                            pc = memory + stack[--stack_ptr];
+                            break;
                     }
-                    pc += 2;
                     break;
                 
                 case 0x1000:
                     pc = memory + (opcode & 0x0FFF);
+                    jump_opcode = true;
                     break;
                 
+                case 0x2000:
+                    stack[stack_ptr++] = pc - memory;
+                    pc = memory + (opcode & 0x0FFF);
+                    jump_opcode = true;
+                    break;
+                
+                case 0x3000:
+                    if (V[(opcode & 0x0F00) >> 8] == (opcode & 0x00FF)) {
+                        pc += 2;
+                    }
+                    break;
+                
+                case 0x4000:
+                    if (V[(opcode & 0x0F00) >> 8] != (opcode & 0x00FF)) {
+                        pc += 2;
+                    }
+                    break;
+                
+                case 0x5000:
+                    if (V[(opcode & 0x0F00) >> 8] == V[(opcode & 0x00F0) >> 4]) {
+                        pc += 2;
+                    } 
+                    break;
+
                 case 0x6000:
                     V[(opcode & 0x0F00) >> 8] = (opcode & 0x00FF);
-                    pc += 2;
                     break;
                 
                 case 0x7000:
                     V[(opcode & 0x0F00) >> 8] += (opcode & 0x00FF);
-                    pc += 2;
+                    break;
+
+                case 0x9000:
+                    if (V[(opcode & 0x0F00) >> 8] != V[(opcode & 0x00F0) >> 4]) {
+                        pc += 2;
+                    } 
                     break;
                 
                 case 0xA000:
                     I = (opcode & 0x0FFF);
-                    pc += 2;
                     break;
                 
                 case 0xD000:
@@ -268,9 +305,12 @@ int main(int argc, char* argv[]) {
                         }
                     }
 
-                    pc += 2;
                     break;
-            }
+                }
+
+                if (!jump_opcode) {
+                    pc += 2;
+                }
 
             SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
             SDL_RenderClear(renderer);
