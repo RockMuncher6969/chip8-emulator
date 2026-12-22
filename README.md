@@ -1,0 +1,14 @@
+# CHIP-8 Emulator
+This is my attempt at making a CHIP-8 emulator purely in C using SDL3.
+Currently I have only tested this to build on Debian Linux, so issues may arise
+on other operating systems.
+
+<img width="797" height="396" alt="image" src="https://github.com/user-attachments/assets/d4341c0f-873c-47c8-b691-cc27f76b1dfe" />
+
+## How to use
+1. Clone the repository
+2. mkdir build
+3. cd build
+4. cmake ..
+5. make
+6. Run ./chip8-emulator \<Name of ROM\>
