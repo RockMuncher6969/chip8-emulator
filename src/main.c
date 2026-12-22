@@ -12,6 +12,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
+#include <time.h>
 
 uint8_t font[] = {
 0xF0, 0x90, 0x90, 0x90, 0xF0, // 0
@@ -168,6 +169,8 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
+    SDL_srand(time(NULL));
+
     //Chip8 Specifications
     uint8_t memory[4096] = {0};
     uint8_t timer = 0;
@@ -177,6 +180,9 @@ int main(int argc, char* argv[]) {
     uint16_t I = 0x0;
     uint16_t stack[16] = {0};
     uint8_t stack_ptr = 0;
+    uint16_t kilohertz = 1000;
+
+    bool cosmac_version = false;
 
     memcpy(memory, font, sizeof(font));
     if (load_rom(pc, argv[argc-1]) == 1) {
@@ -187,6 +193,7 @@ int main(int argc, char* argv[]) {
     double freq = SDL_GetPerformanceFrequency();
 
     double timer_tick = 0.0f;
+    double cycle_tick = 0.0f;
 
     uint16_t keymap;
 
@@ -221,7 +228,11 @@ int main(int argc, char* argv[]) {
             if (sound_timer > 0) {
                 sound_timer -= 1;
             }
-
+        }
+        
+        cycle_tick += delta_time;
+        if (cycle_tick >= 1.0f/kilohertz) {
+            cycle_tick = 0.0f;
             jump_opcode = false;
 
             uint16_t opcode = (pc[0] << 8) | pc[1];
@@ -303,10 +314,11 @@ int main(int argc, char* argv[]) {
                         case 0x5:
                             uint16_t sub = V[x] - V[y];
                             V[x] = sub;
-                            V[0xF] = x >= y;
+                            V[0xF] = V[x] >= V[y];
                             break;
                         
                         case 0x6:
+                            if (cosmac_version) { V[x] = V[y]; }
                             uint8_t bit = V[x] & 0x1;
                             V[x] >>= 1;
                             V[0xF] = bit;
@@ -315,10 +327,11 @@ int main(int argc, char* argv[]) {
                         case 0x7:
                             sub = V[y] - V[x];
                             V[x] = sub;
-                            V[0xF] = y >= x;
+                            V[0xF] = V[y] >= V[x];
                             break;
                         
                         case 0xE:
+                            if (cosmac_version) { V[x] = V[y]; }
                             bit = V[x] >> 7;
                             V[x] <<= 1;
                             V[0xF] = bit;
@@ -335,6 +348,19 @@ int main(int argc, char* argv[]) {
                 
                 case 0xA000:
                     I = (opcode & 0x0FFF);
+                    break;
+                
+                case 0xB000:
+                    if (cosmac_version) {
+                        pc = memory + (opcode & 0x0FFF) + V[0];
+                    } else {
+                        pc = memory + (opcode & 0x0FFF) + V[x];
+                    }
+                    jump_opcode = true;
+                    break;
+
+                case 0xC000:
+                    V[x] = SDL_rand(256) & (opcode & 0x00FF);
                     break;
                 
                 case 0xD000:
@@ -357,7 +383,20 @@ int main(int argc, char* argv[]) {
                     }
 
                     break;
+
+                case 0xE000:
+                    switch (opcode & 0x00FF) {
+                        case 0x9E:
+                            if ((keymap >> (V[x] & 0xF)) & 1) { pc += 2; }
+                            break;
+
+                        case 0xA1:
+                            if (!((keymap >> (V[x] & 0xF)) & 1)) { pc += 2; }
+                            break;
+                    }
+                    break;
                 }
+
 
                 if (!jump_opcode) {
                     pc += 2;
