@@ -11,4 +11,6 @@ so issues may arise on other operating systems.
 3. cd build
 4. cmake ..
 5. make
-6. Run ./chip8-emulator \<Name of ROM\>
+6. Download a CHIP8 ROM off the internet!
+7. Run ./chip8-emulator \<Path and name of ROM\>
+Example: ./chip8-emulator ~/Downloads/snake.ch8
