@@ -33,48 +33,37 @@ uint8_t font[] = {
 0xF0, 0x80, 0xF0, 0x80, 0x80  // F
 };
 
-#define KEY_1 0x1
-#define KEY_2 (0x1 << 0x1)
-#define KEY_3 (0x1 << 0x2)
-#define KEY_4 (0x1 << 0x3)
-#define KEY_Q (0x1 << 0x4)
-#define KEY_W (0x1 << 0x5)
-#define KEY_E (0x1 << 0x6)
-#define KEY_R (0x1 << 0x7)
-#define KEY_A (0x1 << 0x8)
-#define KEY_S (0x1 << 0x9)
-#define KEY_D (0x1 << 0xA)
-#define KEY_F (0x1 << 0xB)
-#define KEY_Z (0x1 << 0xC)
-#define KEY_X (0x1 << 0xD)
-#define KEY_C (0x1 << 0xE)
-#define KEY_V (0x1 << 0xF)
-
 /**
 * @brief Detects keyboard input and stores it as bits in a keymap
 * @param keymap The keymap to store to
 * @return void
 */
 void input_detection(uint16_t* keymap) {
+    static const SDL_Scancode keys[16] = {
+        SDL_SCANCODE_X,    // 0
+        SDL_SCANCODE_1,    // 1
+        SDL_SCANCODE_2,    // 2
+        SDL_SCANCODE_3,    // 3
+        SDL_SCANCODE_Q,    // 4
+        SDL_SCANCODE_W,    // 5
+        SDL_SCANCODE_E,    // 6
+        SDL_SCANCODE_A,    // 7
+        SDL_SCANCODE_S,    // 8
+        SDL_SCANCODE_D,    // 9
+        SDL_SCANCODE_Z,    // A
+        SDL_SCANCODE_C,    // B
+        SDL_SCANCODE_4,    // C
+        SDL_SCANCODE_R,    // D
+        SDL_SCANCODE_F,    // E
+        SDL_SCANCODE_V     // F
+    };
+    
     const bool* key_states = SDL_GetKeyboardState(NULL);
     *keymap = 0;
 
-    if (key_states[SDL_SCANCODE_1]) { *keymap |= KEY_1; }
-    if (key_states[SDL_SCANCODE_2]) { *keymap |= KEY_2; }
-    if (key_states[SDL_SCANCODE_3]) { *keymap |= KEY_3; }
-    if (key_states[SDL_SCANCODE_4]) { *keymap |= KEY_4; }
-    if (key_states[SDL_SCANCODE_Q]) { *keymap |= KEY_Q; }
-    if (key_states[SDL_SCANCODE_W]) { *keymap |= KEY_W; }
-    if (key_states[SDL_SCANCODE_E]) { *keymap |= KEY_E; }
-    if (key_states[SDL_SCANCODE_R]) { *keymap |= KEY_R; }
-    if (key_states[SDL_SCANCODE_A]) { *keymap |= KEY_A; }
-    if (key_states[SDL_SCANCODE_S]) { *keymap |= KEY_S; }
-    if (key_states[SDL_SCANCODE_D]) { *keymap |= KEY_D; }
-    if (key_states[SDL_SCANCODE_F]) { *keymap |= KEY_F; }
-    if (key_states[SDL_SCANCODE_Z]) { *keymap |= KEY_Z; }
-    if (key_states[SDL_SCANCODE_X]) { *keymap |= KEY_X; }
-    if (key_states[SDL_SCANCODE_C]) { *keymap |= KEY_C; }
-    if (key_states[SDL_SCANCODE_V]) { *keymap |= KEY_V; }
+    for (int i = 0; i < 16; i++) {
+        if (key_states[keys[i]]) { *keymap |= 1u << i; }
+    }
 }
 
 /**
@@ -305,17 +294,20 @@ int main(int argc, char* argv[]) {
                             V[x] ^= V[y];
                             break;
 
-                        case 0x4:
+                        case 0x4: {
                             uint16_t sum = V[x] + V[y];
                             V[x] = sum;
                             V[0xF] = sum > 255;
                             break;
+                        }
                         
-                        case 0x5:
+                        case 0x5: {
                             uint16_t sub = V[x] - V[y];
+                            uint8_t flag = V[x] >= V[y];
                             V[x] = sub;
-                            V[0xF] = V[x] >= V[y];
+                            V[0xF] = flag;
                             break;
+                        }
                         
                         case 0x6:
                             if (cosmac_version) { V[x] = V[y]; }
@@ -324,11 +316,13 @@ int main(int argc, char* argv[]) {
                             V[0xF] = bit;
                             break;
 
-                        case 0x7:
-                            sub = V[y] - V[x];
+                        case 0x7: {
+                            uint16_t sub = V[y] - V[x];
+                            uint8_t flag = V[y] >= V[x];
                             V[x] = sub;
-                            V[0xF] = V[y] >= V[x];
+                            V[0xF] = flag;
                             break;
+                        }
                         
                         case 0xE:
                             if (cosmac_version) { V[x] = V[y]; }
@@ -395,7 +389,71 @@ int main(int argc, char* argv[]) {
                             break;
                     }
                     break;
-                }
+                
+                case 0xF000:
+                    switch (opcode & 0x00FF) {
+                        case 0x07:
+                            V[x] = timer;
+                            break;
+
+                        case 0x0A:
+                            if (keymap == 0) { pc -= 2; }
+                            else {
+                                //TODO add version for original COSMAC VIP
+                                //where this waits for the key to release
+                                for (int i = 0; i < 16; i++) {
+                                    if ((keymap >> i) & 1) {
+                                        V[x] = i;
+                                        break;
+                                    }
+                                }
+                            }
+                            break;
+
+                        case 0x15:
+                            timer = V[x];
+                            break;
+
+                        case 0x18:
+                            sound_timer = V[x];
+                            break;
+                        
+                        case 0x1E:
+                            I += V[x];
+                            break;
+                        
+                        case 0x29:
+                            I = (V[x] & 0xF) * 5;
+                            break;
+
+                        case 0x33: {
+                            uint8_t num = V[x];
+                            memory[I] = num / 100;
+                            memory[I+1] = (num / 10) % 10;
+                            memory[I+2] = num % 10;
+                            break;
+                        }
+
+                        case 0x55: {
+                            int i = 0;
+                            for (; i <= (opcode & 0x0F00) >> 8; i++) {
+                                memory[I+i] = V[i];
+                            }
+                            if (cosmac_version) I += i + 1;
+                            break;
+                        }
+                        
+                        case 0x65: {
+                            int i = 0;
+                            for (; i <= (opcode & 0x0F00) >> 8; i++) {
+                                V[i] = memory[I+i];
+                            }
+                            if (cosmac_version) I += i + 1;
+                            break;
+                        }
+                    }
+                    break;
+            }
 
 
                 if (!jump_opcode) {
