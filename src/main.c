@@ -439,7 +439,7 @@ int main(int argc, char* argv[]) {
                             for (; i <= (opcode & 0x0F00) >> 8; i++) {
                                 memory[I+i] = V[i];
                             }
-                            if (cosmac_version) I += i + 1;
+                            if (cosmac_version) { I += i + 1; }
                             break;
                         }
                         
@@ -448,7 +448,7 @@ int main(int argc, char* argv[]) {
                             for (; i <= (opcode & 0x0F00) >> 8; i++) {
                                 V[i] = memory[I+i];
                             }
-                            if (cosmac_version) I += i + 1;
+                            if (cosmac_version) { I += i + 1; }
                             break;
                         }
                     }
